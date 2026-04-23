@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Snippet Vault</title>
+<style>
+body{
+    margin:0;
+    font-family: Arial;
+    display:flex;
+    height:100vh;
+    background:#0f172a;
+    color:#e2e8f0;
+}
+.sidebar{
+    width:30%;
+    background:#1e293b;
+    padding:20px;
+    overflow-y:auto;
+}
+.snippet{
+    background:#334155;
+    padding:12px;
+    margin-bottom:10px;
+    border-radius:6px;
+    cursor:pointer;
+}
+.snippet:hover{
+    background:#475569;
+}
+.content{
+    width:70%;
+    padding:20px;
+}
+pre{
+    background:#020617;
+    color:#38bdf8;
+    padding:15px;
+    border-radius:6px;
+}
+.meta{
+    color:#94a3b8;
+}
+button{
+    margin-top:5px;
+    padding:6px 10px;
+    border:none;
+    border-radius:5px;
+    cursor:pointer;
+}
+.delete-btn{
+    background:#ef4444;
+    color:white;
+    float:right;
+}
+.add-btn{
+    background:#22c55e;
+    color:white;
+    width:100%;
+}
+.srch-btn{
+    background-color: rgb(30, 172, 200);
+    color:#040401;
+    width: 100%;
+}
+input, textarea{
+    width:100%;
+    margin:5px 0;
+    padding:8px;
+    border-radius:5px;
+    border:none;
+    background:#0f172a;
+    color:white;
+}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+    <h3 id="welcome"></h3>
+    <button onclick="logout()">Logout</button>
+
+    <input id="search" placeholder="Search..." onkeyup="searchSnippets()">
+    
+    <h4>Add Snippet</h4>
+    <input id="titleInput" placeholder="Title">
+    <input id="langInput" placeholder="Language">
+    <input id="projectInput" placeholder="Project">
+    <textarea id="descInput" placeholder="Description"></textarea>
+    <textarea id="codeInput" placeholder="Code"></textarea>
+    <button class="add-btn" onclick="addSnippet()">Add</button>
+
+    <hr>
+
+    <div id="snippetList"></div>
+</div>
+
+<div class="content">
+    <h2 id="title">Select a snippet</h2>
+    <p class="meta" id="meta"></p>
+    <pre id="code"></pre>
+    <button id="deleteBtn" class="delete-btn" onclick="deleteSnippet()" style="display:none;">Delete</button>
+</div>
+<script>
+const currentUser = localStorage.getItem("currentUser");
+
+if(!currentUser){
+    window.location.href = "login.html";
+}
+
+document.getElementById("welcome").innerText = "User: " + currentUser;
+
+let userSnippets = [];
+let selectedSnippet = null;
+
+async function loadSnippets(){
+    const res = await fetch(`http://127.0.0.1:8000/snippets/${currentUser}`);
+    const data = await res.json();
+
+    userSnippets = data;
+    renderSnippets(userSnippets);
+}
+
+function renderSnippets(data){
+    const listDiv = document.getElementById("snippetList");
+    listDiv.innerHTML = "";
+
+    if(data.length === 0){
+        listDiv.innerHTML = "<p>No snippets yet</p>";
+        return;
+    }
+
+    data.forEach((s)=>{
+        const div = document.createElement("div");
+        div.className = "snippet";
+        div.innerText = s.title;
+
+        div.onclick = () => showSnippet(s);
+        listDiv.appendChild(div);
+    });
+}
+function showSnippet(s){
+    selectedSnippet = s;
+
+    document.getElementById("title").innerText = s.title;
+    document.getElementById("meta").innerText =
+        `Language: ${s.language} | Project: ${s.project} | ${s.time}\n${s.description}`;
+
+    document.getElementById("code").innerText = s.code;
+    document.getElementById("deleteBtn").style.display = "block";
+}
+async function addSnippet(){
+    const payload = {
+        username: currentUser,
+        title: document.getElementById("titleInput").value,
+        language: document.getElementById("langInput").value,
+        project: document.getElementById("projectInput").value,
+        description: document.getElementById("descInput").value,
+        code: document.getElementById("codeInput").value
+    };
+
+    if(!payload.title){
+        alert("Title required");
+        return;
+    }
+
+    const res = await fetch("http://127.0.0.1:8000/snippets", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+    });
+
+    if(res.ok){
+        loadSnippets();
+    } else {
+        alert("Failed to add");
+    }
+}
+
+async function deleteSnippet(){
+    if(!selectedSnippet) return;
+
+    const res = await fetch(
+        `http://127.0.0.1:8000/snippets/${selectedSnippet.id}?username=${currentUser}`,
+        { method: "DELETE" }
+    );
+
+    if(res.ok){
+        selectedSnippet = null;
+
+        document.getElementById("title").innerText = "Select a snippet";
+        document.getElementById("meta").innerText = "";
+        document.getElementById("code").innerText = "";
+        document.getElementById("deleteBtn").style.display = "none";
+
+        loadSnippets();
+    } else {
+        alert("Delete failed");
+    }
+}
+async function searchSnippets(){
+    const q = document.getElementById("search").value;
+
+    if(!q){
+        loadSnippets();
+        return;
+    }
+
+    const res = await fetch(
+        `http://127.0.0.1:8000/search/${currentUser}?q=${q}`
+    );
+
+    const data = await res.json();
+    renderSnippets(data);
+}
+function logout(){
+    localStorage.removeItem("currentUser");
+    window.location.href = "login.html";
+}
+loadSnippets();
+</script>
+</body>
+</html>
